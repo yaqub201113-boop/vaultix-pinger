@@ -1,0 +1,53 @@
+name: Keep Vaultix awake
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"   # every 5 minutes (GitHub may delay runs a little)
+  workflow_dispatch:         # allows a manual run from the Actions tab
+
+permissions:
+  contents: write            # only used by the monthly keep-alive commit below
+
+concurrency:
+  group: ping
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the shop
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 "$SITE_URL") || code=000
+            echo "Attempt $i: HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "::warning::Shop did not answer with 200"
+        env:
+          SITE_URL: https://vaultix-m88p.onrender.com/
+
+  # GitHub turns off scheduled workflows in repos with no commits for 60 days.
+  # When the last commit is over 30 days old, this makes an empty commit so the pinger never stops.
+  keep-enabled:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Keep-alive commit when needed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          last=$(gh api "repos/${{ github.repository }}/commits/main" --jq .commit.committer.date)
+          age=$(( ( $(date -u +%s) - $(date -u -d "$last" +%s) ) / 86400 ))
+          echo "Last commit is $age days old."
+          if [ "$age" -ge 30 ]; then
+            git clone --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" repo
+            cd repo
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Keep scheduled pings enabled"
+            git push
+          fi
