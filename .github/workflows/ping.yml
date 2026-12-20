@@ -5,8 +5,7 @@ on:
     - cron: "*/5 * * * *"   # every 5 minutes (GitHub may delay runs a little)
   workflow_dispatch:         # allows a manual run from the Actions tab
 
-permissions:
-  contents: write            # only used by the monthly keep-alive commit below
+permissions: {}               # no token rights by default; each job asks only for what it needs
 
 concurrency:
   group: ping
@@ -15,6 +14,7 @@ concurrency:
 jobs:
   ping:
     runs-on: ubuntu-latest
+    permissions: {}
     timeout-minutes: 5
     steps:
       - name: Ping the shop
@@ -34,6 +34,8 @@ jobs:
   keep-enabled:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write        # only to push the empty keep-alive commit
     timeout-minutes: 3
     steps:
       - name: Keep-alive commit when needed
